@@ -69,8 +69,7 @@
     border-radius: 12px; color: var(--text); text-align: center;
   }
   input::placeholder { color: var(--muted); }
-  input.add    { background: var(--green-bg); border: 2px solid var(--green); }
-  input.deduct { background: var(--red-bg);   border: 2px solid var(--red); }
+  input.balance { background: var(--card); border: 2px solid var(--muted); }
   button { font-size: 18px; font-weight: 600; border: 0; border-radius: 12px; }
   .plus {
     flex: none; width: 56px; display: flex; align-items: center; justify-content: center;
@@ -119,6 +118,10 @@
     font-size: 11px; color: var(--muted); padding: 1px 6px;
     border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 6px;
   }
+  .entry .b {
+    min-width: 0; font-size: 13px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
   .entry .a { margin-left: auto; font-size: 17px; font-weight: 600; }
   .entry .a.up   { color: var(--green-text); }
   .entry .a.down { color: var(--red-text); }
@@ -165,11 +168,10 @@
   </div>
 
   <form id="entry-form">
-    <input class="add" id="add-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Add">
+    <input class="balance" id="balance-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Personal balance">
     <button class="plus" type="submit" aria-label="Enter">
       <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
     </button>
-    <input class="deduct" id="deduct-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Deduct">
   </form>
 
   <div class="tools">
@@ -212,7 +214,9 @@
 </main>
 
 <script>
-  // Every add or deduct is saved as one entry: { time, paise }.
+  // Every entry is { time, paise }: paise is how much the money went up or down.
+  // A balance entry also keeps { balance }: its paise is worked out from the balance before it.
+  // Old entries made with the Add / Deduct boxes have no balance and stay as they are.
   // Paise (whole numbers) avoid rounding errors like 0.1 + 0.2.
   const KEY = 'money-app';
 
@@ -301,6 +305,7 @@
     document.getElementById('total-short').textContent =
       Math.abs(total) >= 100000 ? (total < 0 ? '−' : '') + short(total) : '';
     document.getElementById('undo').disabled = list.length === 0;
+    document.getElementById('balance-input').placeholder = trading ? 'Trading balance' : 'Personal balance';
     document.body.classList.toggle('trading', trading);
     showDate();
     showMonths(list);
@@ -330,33 +335,49 @@
                     now.getSeconds(), now.getMilliseconds()).toISOString();
   }
 
-  // The + button enters both boxes: green is added, red is deducted.
+  // The + button takes this page's balance (main page: personal account, Trading page:
+  // trading account) on the shown day. The change from the balance before it is added
+  // or deducted; the first balance on a page is only the starting point (change 0).
   function enter(ev) {
     ev.preventDefault();
-    const time = entryTime();
-    let changed = false;
-    for (const [id, sign] of [['add-input', +1], ['deduct-input', -1]]) {
-      const input = document.getElementById(id);
-      const value = Number(input.value);
-      if (value > 0) {
-        const entry = { time, paise: sign * Math.round(value * 100) };
-        if (trading) entry.trading = true;
-        data.entries.push(entry);
-        changed = true;
-      }
-      input.value = '';
+    const input = document.getElementById('balance-input');
+    const value = Number(input.value);
+    if (input.value !== '' && value >= 0) {
+      const entry = { time: entryTime(), paise: 0, balance: Math.round(value * 100) };
+      if (trading) entry.trading = true;
+      data.entries.push(entry);
+      relink(trading);
+      chosen = ''; save(); show();
     }
-    if (changed) { chosen = ''; save(); show(); }
+    input.value = '';
     document.activeElement.blur();
   }
 
-  // Exact money for history and undo, with its sign: +₹5,000, −₹26.54.
-  function exact(paise) {
-    const r = new Intl.NumberFormat('en-IN', {
+  // Balance entries of one page, in date order: each change is its balance minus the one
+  // before. Run after every new balance or undo, so a past date fits in between correctly.
+  function relink(onTrading) {
+    let last = null;
+    data.entries
+      .filter(e => e.balance !== undefined && !!e.trading === onTrading)
+      .sort((a, b) => a.time.localeCompare(b.time))
+      .forEach(e => { e.paise = last === null ? 0 : e.balance - last; last = e.balance; });
+  }
+
+  // Exact money for history and undo: ₹5,000, ₹26.54. exact() adds the sign: +₹5,000, −₹26.54.
+  function plain(paise) {
+    return new Intl.NumberFormat('en-IN', {
       style: 'currency', currency: 'INR',
       minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2
     }).format(Math.abs(paise) / 100);
-    return (paise < 0 ? '−' : '+') + r;
+  }
+
+  function exact(paise) {
+    return (paise < 0 ? '−' : '+') + plain(paise);
+  }
+
+  // Balance of an entry, if it has one, for history and undo.
+  function balanceText(e) {
+    return e.balance === undefined ? '' : 'Balance ' + plain(e.balance);
   }
 
   const DAY  = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
@@ -376,7 +397,8 @@
       }
       const tag = !trading && e.trading ? '<span class="tag">Trading</span>' : '';
       html += '<div class="entry"><span class="t">' + d.toLocaleTimeString('en-IN', TIME) + '</span>' + tag +
-              '<span class="a ' + (e.paise < 0 ? 'down' : 'up') + '">' + exact(e.paise) + '</span></div>';
+              '<span class="b">' + balanceText(e) + '</span>' +
+              '<span class="a ' + (e.paise < 0 ? 'down' : e.paise > 0 ? 'up' : '') + '">' + exact(e.paise) + '</span></div>';
     }
     const el = document.getElementById('history-list');
     el.innerHTML = html || '<div class="empty">No entries yet.</div>';
@@ -391,9 +413,12 @@
     const d = new Date(time);
     const msg = 'Undo the last entry?\n\n' + d.toLocaleDateString('en-IN', DAY) + ', ' +
                 d.toLocaleTimeString('en-IN', TIME) + '\n' +
-                list.filter(e => e.time === time).map(e => exact(e.paise)).join('\n');
+                list.filter(e => e.time === time)
+                    .map(e => exact(e.paise) + (e.balance === undefined ? '' : '  (' + balanceText(e) + ')'))
+                    .join('\n');
     if (!confirm(msg)) return;
     data.entries = data.entries.filter(e => e.time !== time);
+    relink(false); relink(true);   // the balance after the removed one now follows the one before
     save();
     show();
   }
