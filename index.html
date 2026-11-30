@@ -37,20 +37,11 @@
   /* The page fits the phone screen; only the month box scrolls. */
   main { max-width: 480px; height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 
-  /* Date at the top: the day the next entry goes to. Amber when it is not today.
-     Plain text; only the calendar icon is a button. */
+  /* Today's date at the top, plain text: every entry is dated today (no calendar).
+     40px tall, as when it had the calendar button, so the layout below stays the same. */
   .date-line {
-    position: relative; display: flex; align-items: center; justify-content: center; gap: 2px;
+    display: flex; align-items: center; justify-content: center; min-height: 40px;
     font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums;
-  }
-  .date-line.other { color: var(--amber-text); font-weight: 600; }
-  #date {
-    width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center;
-    background: none; color: inherit;
-  }
-  #date-input {
-    position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px;
-    padding: 0; border: 0; opacity: 0; pointer-events: none;
   }
 
   .total { text-align: center; padding: 16px 0 36px; }
@@ -90,7 +81,7 @@
     border: 1px solid rgba(127, 127, 127, 0.25);
   }
   .tools button:disabled { opacity: 0.4; }
-  .tools svg, .head svg, #date svg {
+  .tools svg, .head svg {
     width: 22px; height: 22px; fill: none; stroke: currentColor;
     stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
   }
@@ -168,13 +159,7 @@
 </head>
 <body>
 <main id="home">
-  <div class="date-line">
-    <button type="button" id="date" aria-label="Pick a date">
-      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-    </button>
-    <span id="date-text"></span>
-    <input type="date" id="date-input" tabindex="-1" aria-hidden="true">
-  </div>
+  <div class="date-line"><span id="date-text"></span></div>
 
   <div class="total">
     <div class="amount-line">
@@ -356,33 +341,19 @@
     showMonths(monthEntries());
   }
 
-  // Date at the top: the day the next + goes to. chosen = 'YYYY-MM-DD', or '' for today.
-  // Picked from the calendar; goes back to today after every + that makes an entry.
-  let chosen = '';
-
+  // Date at the top: today. There is no calendar: every entry is dated now.
   function showDate() {
-    if (chosen === new Date().toLocaleDateString('en-CA')) chosen = '';
-    let text = 'Today · ' + new Date().toLocaleDateString('en-IN', DAY);
-    if (chosen) {
-      const [y, m, d] = chosen.split('-').map(Number);
-      text = new Date(y, m - 1, d).toLocaleDateString('en-IN', DAY);
-    }
-    document.getElementById('date-text').textContent = text;
-    document.querySelector('.date-line').classList.toggle('other', chosen !== '');
+    document.getElementById('date-text').textContent = 'Today · ' + new Date().toLocaleDateString('en-IN', DAY);
   }
 
-  // Time of a new entry: now, or the chosen day at the current clock time.
+  // Time of a new entry: now.
   function entryTime() {
-    const now = new Date();
-    if (!chosen) return now.toISOString();
-    const [y, m, d] = chosen.split('-').map(Number);
-    return new Date(y, m - 1, d, now.getHours(), now.getMinutes(),
-                    now.getSeconds(), now.getMilliseconds()).toISOString();
+    return new Date().toISOString();
   }
 
   // The box is entered when you tap anywhere else (or the keyboard's Go / Enter key).
   // It takes this page's balance (main page: personal account, Trading page: trading
-  // account) on the shown day. The change from the balance before it is added or deducted;
+  // account) now. The change from the balance before it is added or deducted;
   // the first balance on a page is only the starting point (change 0).
   // On the Assets page it takes an amount instead: added to the assets total, − when sold.
   function enter() {
@@ -394,7 +365,7 @@
       if (trading) entry.trading = true;
       data.entries.push(entry);
       relinkAll();
-      chosen = ''; save(); show();
+      save(); show();
     }
     input.value = '';
     input.blur();
@@ -437,7 +408,7 @@
     return (paise < 0 ? '−' : '+') + plain(paise);
   }
 
-  // Move: money moved between the personal and trading accounts, on the shown day.
+  // Move: money moved between the personal and trading accounts, now.
   // On the Trading page it goes into trading; on the main page back to personal.
   // It is taken from one page's money and added to the other's; the month boxes don't change.
   // Stored as { time, paise: 0, moved[, trading] }: trading means it went into trading.
@@ -450,7 +421,7 @@
     if (trading) entry.trading = true;
     data.entries.push(entry);
     relinkAll();
-    chosen = ''; save(); show();
+    save(); show();
   }
 
   // For history and undo: the note beside an entry (its balance, or where money was moved)
@@ -548,13 +519,6 @@
   document.getElementById('assets-open').addEventListener('click', () => { assets = true; show(); });
   document.getElementById('move').addEventListener('click', move);
 
-  // Tapping the date opens the phone's calendar at the shown day.
-  const dateInput = document.getElementById('date-input');
-  document.getElementById('date').addEventListener('click', () => {
-    dateInput.value = chosen || new Date().toLocaleDateString('en-CA');
-    try { dateInput.showPicker(); } catch (e) { dateInput.focus(); dateInput.click(); }
-  });
-  dateInput.addEventListener('change', () => { chosen = dateInput.value; show(); });
   // Back in the app after midnight: "Today" and this month move on.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) show(); });
 
