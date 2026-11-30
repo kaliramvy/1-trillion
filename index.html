@@ -102,13 +102,16 @@
     background: var(--card); border: 1px solid rgba(127, 127, 127, 0.2); border-radius: 14px;
   }
 
-  /* Tablet (wide and tall screen): the month box takes a third of the page and the space
-     it frees goes to the total at the top, which is bigger and centred in it. Phones unchanged. */
+  /* Tablet (wide and tall screen): the space from the date to the box is half of what it was
+     when the month box was a third of the page (that space was 67% of the page − 249px); the
+     month box gets the other half: 66.5% − 124.5px. The total is bigger and centred in its
+     space; if a page needs more room (the Trading label), the month box gives a little.
+     Phones unchanged. */
   @media (min-width: 540px) and (min-height: 700px) {
-    #months { flex: 0 0 33%; }
-    .total { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-    .total .amount { font-size: 72px; }
-    .total .short { font-size: 28px; }
+    #months { flex: 0 1 calc(66.5% - 124.5px); }
+    .total { flex: 1; padding: 0; display: flex; flex-direction: column; justify-content: center; }
+    .total .amount { font-size: 72px; line-height: 1.1; }
+    .total .short { font-size: 28px; line-height: 1.1; }
   }
 
   /* History page: shown in place of the main page. */
