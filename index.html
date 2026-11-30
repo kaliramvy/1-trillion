@@ -25,10 +25,14 @@
     }
   }
   * { box-sizing: border-box; }
+  /* The page is pinned to exactly the window the phone or tablet gives the app, so it never
+     scrolls itself, whatever height the device reports (a tablet's taskbar made it scroll).
+     If a screen is too small for everything, the page scrolls instead of cutting it off. */
   body {
-    margin: 0; height: 100vh; height: 100dvh; background: var(--bg); color: var(--text);
+    position: fixed; inset: 0; margin: 0; overflow-y: auto;
+    background: var(--bg); color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: max(24px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    padding: max(24px, env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   }
   /* The page fits the phone screen; only the month box scrolls. */
   main { max-width: 480px; height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
