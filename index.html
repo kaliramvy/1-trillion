@@ -80,7 +80,7 @@
     stroke-width: 2.5; stroke-linecap: round;
   }
 
-  .tools { display: flex; gap: 10px; margin-top: 8px; }
+  .tools { display: flex; gap: 8px; margin-top: 8px; }
   .tools button {
     flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
     padding: 12px 0; font-size: 13px; font-weight: 500;
@@ -181,6 +181,10 @@
       <span class="on-home">Trading</span>
       <span class="on-trading">Back</span>
     </button>
+    <button type="button" id="move">
+      <svg viewBox="0 0 24 24"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+      Move
+    </button>
     <button type="button" id="history-open">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       History
@@ -237,13 +241,38 @@
     }).format(paise / 100);
   }
 
-  function sum(entries) {
-    return entries.reduce((total, e) => total + e.paise, 0);
+  // The latest balance by date on one page (0 until one is entered).
+  function latestBalance(entries, onTrading) {
+    let last = null;
+    for (const e of entries) {
+      if (e.balance === undefined || !!e.trading !== onTrading) continue;
+      if (!last || e.time > last.time) last = e;
+    }
+    return last ? last.balance : 0;
   }
 
-  // Main page shows all entries; trading page shows only trading entries.
+  // The money at the top: what you have. Main page: personal + trading balance.
+  // Trading page: trading balance. The ups and downs go in the month boxes.
+  function have(entries, onTrading) {
+    return onTrading ? latestBalance(entries, true)
+                     : latestBalance(entries, false) + latestBalance(entries, true);
+  }
+
+  // History and Undo: main page uses all entries; trading page only trading entries and moves.
   function visible() {
-    return trading ? data.entries.filter(e => e.trading) : data.entries;
+    return trading ? data.entries.filter(e => e.trading || e.moved !== undefined) : data.entries;
+  }
+
+  // Month boxes: only the balance changes of this page (main: personal, Trading: trading).
+  // A move is taken out again: money moved into this page is not profit, money moved out
+  // is not spending. Old Add / Deduct entries are left out; they stay in History.
+  function monthEntries() {
+    const list = [];
+    for (const e of data.entries) {
+      if (e.balance !== undefined && !!e.trading === trading) list.push(e);
+      if (e.moved !== undefined) list.push({ time: e.time, paise: !!e.trading === trading ? -e.moved : e.moved });
+    }
+    return list;
   }
 
   // Short money, always 2 digits after the point: 950.00, 1.25 k, 12.50 k, 1.34 L, 1.20 Cr.
@@ -297,7 +326,7 @@
 
   function show() {
     const list = visible();
-    const total = sum(list);
+    const total = have(data.entries, trading);
     const el = document.getElementById('total');
     el.textContent = rupees(total);
     el.classList.toggle('negative', total < 0);
@@ -308,7 +337,7 @@
     document.getElementById('balance-input').placeholder = trading ? 'Trading balance' : 'Personal balance';
     document.body.classList.toggle('trading', trading);
     showDate();
-    showMonths(list);
+    showMonths(monthEntries());
   }
 
   // Date at the top: the day the next + goes to. chosen = 'YYYY-MM-DD', or '' for today.
@@ -375,9 +404,30 @@
     return (paise < 0 ? '−' : '+') + plain(paise);
   }
 
-  // Balance of an entry, if it has one, for history and undo.
-  function balanceText(e) {
+  // Move: money moved between the personal and trading accounts, on the shown day.
+  // On the Trading page it went into trading; on the main page back to personal.
+  // The top doesn't change (the balances already show it); the month boxes take it out.
+  // Stored as { time, paise: 0, moved[, trading] }: trading means it went into trading.
+  function move() {
+    const answer = prompt(trading ? 'Moved from personal to trading. How much?'
+                                  : 'Moved from trading to personal. How much?');
+    const value = Number(String(answer || '').replace(/,/g, ''));
+    if (!(value > 0)) return;
+    const entry = { time: entryTime(), paise: 0, moved: Math.round(value * 100) };
+    if (trading) entry.trading = true;
+    data.entries.push(entry);
+    chosen = ''; save(); show();
+  }
+
+  // For history and undo: the note beside an entry (its balance, or where money was moved)
+  // and its amount (a move shows how much, with no + or −).
+  function note(e) {
+    if (e.moved !== undefined) return 'Moved to ' + (e.trading ? 'trading' : 'personal');
     return e.balance === undefined ? '' : 'Balance ' + plain(e.balance);
+  }
+
+  function amountText(e) {
+    return e.moved !== undefined ? plain(e.moved) : exact(e.paise);
   }
 
   const DAY  = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
@@ -395,10 +445,10 @@
         html += '<div class="day">' + (lastDay === today ? 'Today · ' : '') +
                 d.toLocaleDateString('en-IN', DAY) + '</div>';
       }
-      const tag = !trading && e.trading ? '<span class="tag">Trading</span>' : '';
+      const tag = !trading && e.trading && e.moved === undefined ? '<span class="tag">Trading</span>' : '';
       html += '<div class="entry"><span class="t">' + d.toLocaleTimeString('en-IN', TIME) + '</span>' + tag +
-              '<span class="b">' + balanceText(e) + '</span>' +
-              '<span class="a ' + (e.paise < 0 ? 'down' : e.paise > 0 ? 'up' : '') + '">' + exact(e.paise) + '</span></div>';
+              '<span class="b">' + note(e) + '</span>' +
+              '<span class="a ' + (e.paise < 0 ? 'down' : e.paise > 0 ? 'up' : '') + '">' + amountText(e) + '</span></div>';
     }
     const el = document.getElementById('history-list');
     el.innerHTML = html || '<div class="empty">No entries yet.</div>';
@@ -414,7 +464,7 @@
     const msg = 'Undo the last entry?\n\n' + d.toLocaleDateString('en-IN', DAY) + ', ' +
                 d.toLocaleTimeString('en-IN', TIME) + '\n' +
                 list.filter(e => e.time === time)
-                    .map(e => exact(e.paise) + (e.balance === undefined ? '' : '  (' + balanceText(e) + ')'))
+                    .map(e => amountText(e) + (note(e) ? '  (' + note(e) + ')' : ''))
                     .join('\n');
     if (!confirm(msg)) return;
     data.entries = data.entries.filter(e => e.time !== time);
@@ -442,7 +492,7 @@
       const ok = backup && Array.isArray(backup.entries) &&
         backup.entries.every(e => e && typeof e.time === 'string' && Number.isInteger(e.paise));
       if (!ok) { alert('This file is not a 1 Trillion backup.'); return; }
-      const msg = 'Load this backup? Its total is ' + rupees(sum(backup.entries)) +
+      const msg = 'Load this backup? Its total is ' + rupees(have(backup.entries, false)) +
                   '.\nYour current data will be replaced.';
       if (!confirm(msg)) return;
       data.entries = backup.entries;
@@ -455,6 +505,7 @@
   let trading = false;   // which page is open: false = main, true = trading
   document.getElementById('entry-form').addEventListener('submit', enter);
   document.getElementById('mode').addEventListener('click', () => { trading = !trading; show(); });
+  document.getElementById('move').addEventListener('click', move);
 
   // Tapping the date opens the phone's calendar at the shown day.
   const dateInput = document.getElementById('date-input');
