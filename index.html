@@ -54,7 +54,6 @@
   }
 
   .total { text-align: center; padding: 16px 0 36px; }
-  .total .label { font-size: 15px; color: var(--muted); }
   .total .amount-line {
     display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px;
   }
@@ -64,7 +63,6 @@
   }
   .total .short { font-size: 20px; font-weight: 600; color: var(--muted); }
   .total .amount.negative { color: var(--red-text); }
-  body.away .total .label { color: var(--text); font-weight: 600; }
   /* Pages: main (no class), trading, assets. away = the Trading or Assets page. */
   body:not(.trading) .on-trading, body:not(.assets) .on-assets, body:not(.away) .on-away,
   body.away .on-home, body.assets .not-assets { display: none; }
@@ -105,7 +103,7 @@
   /* Tablet (wide and tall screen): the space from the date to the box is half of what it was
      when the month box was a third of the page (that space was 67% of the page − 249px); the
      month box gets the other half: 66.5% − 124.5px. The total is bigger and centred in its
-     space; if a page needs more room (the Trading label), the month box gives a little.
+     space; if it ever needs more room, the month box gives a little.
      The box and all buttons are 80px tall (67px on phones); the month box gives the extra
      3 × 13px = 39px: 66.5% − 163.5px. Phones unchanged. */
   @media (min-width: 540px) and (min-height: 700px) {
@@ -179,7 +177,6 @@
   </div>
 
   <div class="total">
-    <div class="label on-away"><span class="on-trading">Trading total</span><span class="on-assets">Assets total</span></div>
     <div class="amount-line">
       <span class="amount" id="total">₹0</span>
       <span class="short" id="total-short"></span>
