@@ -106,9 +106,12 @@
      when the month box was a third of the page (that space was 67% of the page − 249px); the
      month box gets the other half: 66.5% − 124.5px. The total is bigger and centred in its
      space; if a page needs more room (the Trading label), the month box gives a little.
-     Phones unchanged. */
+     The box and all buttons are 90px tall (67px on phones); the month box gives the extra
+     3 × 23px = 69px: 66.5% − 193.5px. Phones unchanged. */
   @media (min-width: 540px) and (min-height: 700px) {
-    #months { flex: 0 1 calc(66.5% - 124.5px); }
+    #months { flex: 0 1 calc(66.5% - 193.5px); }
+    #balance-input, .tools button { height: 90px; }
+    .tools button { justify-content: center; }
     .total { flex: 1; padding: 0; display: flex; flex-direction: column; justify-content: center; }
     .total .amount { font-size: 72px; line-height: 1.1; }
     .total .short { font-size: 28px; line-height: 1.1; }
