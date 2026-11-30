@@ -60,29 +60,29 @@
   }
   .total .short { font-size: 20px; font-weight: 600; color: var(--muted); }
   .total .amount.negative { color: var(--red-text); }
-  body.trading .total .label { color: var(--text); font-weight: 600; }
-  body:not(.trading) .on-trading, body.trading .on-home { display: none; }
+  body.away .total .label { color: var(--text); font-weight: 600; }
+  /* Pages: main (no class), trading, assets. away = the Trading or Assets page. */
+  body:not(.trading) .on-trading, body:not(.assets) .on-assets, body:not(.away) .on-away,
+  body.away .on-home, body.assets .not-assets { display: none; }
 
   form { display: flex; gap: 10px; margin-bottom: 16px; }
   input {
     flex: 1; min-width: 0; font-size: 20px; padding: 14px 10px;
     border-radius: 12px; color: var(--text); text-align: center;
   }
-  input::placeholder { color: var(--muted); }
+  /* Nothing inside the box: no up/down arrows (they show on a computer). */
+  input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   input.balance { background: var(--card); border: 2px solid var(--muted); }
+  /* The box spans from the centre of the Trading button to the centre of the Assets button:
+     half the row plus half the 10px gap between them. */
+  form { justify-content: center; }
+  #balance-input { flex: none; width: calc(50% + 5px); }
   button { font-size: 18px; font-weight: 600; border: 0; border-radius: 12px; }
-  .plus {
-    flex: none; width: 56px; display: flex; align-items: center; justify-content: center;
-    background: var(--text); color: var(--bg);
-  }
-  .plus svg {
-    width: 26px; height: 26px; fill: none; stroke: currentColor;
-    stroke-width: 2.5; stroke-linecap: round;
-  }
 
-  .tools { display: flex; gap: 8px; margin-top: 8px; }
+  .tools { display: flex; gap: 10px; margin-top: 8px; }
   .tools button {
-    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px;
     padding: 12px 0; font-size: 13px; font-weight: 500;
     background: var(--card); color: var(--text);
     border: 1px solid rgba(127, 127, 127, 0.25);
@@ -160,7 +160,7 @@
   </div>
 
   <div class="total">
-    <div class="label on-trading">Trading total</div>
+    <div class="label on-away"><span class="on-trading">Trading total</span><span class="on-assets">Assets total</span></div>
     <div class="amount-line">
       <span class="amount" id="total">₹0</span>
       <span class="short" id="total-short"></span>
@@ -168,20 +168,24 @@
   </div>
 
   <form id="entry-form">
-    <input class="balance" id="balance-input" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Personal balance">
-    <button class="plus" type="submit" aria-label="Enter">
-      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
+    <input class="balance" id="balance-input" type="number" inputmode="decimal" step="0.01">
   </form>
 
   <div class="tools">
     <button type="button" id="mode">
       <svg class="on-home" viewBox="0 0 24 24"><path d="M9 5v4"/><rect x="7" y="9" width="4" height="6" rx="1"/><path d="M9 15v2"/><path d="M17 3v2"/><rect x="15" y="5" width="4" height="8" rx="1"/><path d="M17 13v3"/><path d="M3 3v18h18"/></svg>
-      <svg class="on-trading" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+      <svg class="on-away" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
       <span class="on-home">Trading</span>
-      <span class="on-trading">Back</span>
+      <span class="on-away">Back</span>
     </button>
-    <button type="button" id="move">
+    <button type="button" id="assets-open" class="on-home">
+      <svg viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/></svg>
+      Assets
+    </button>
+  </div>
+
+  <div class="tools">
+    <button type="button" id="move" class="not-assets">
       <svg viewBox="0 0 24 24"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
       Move
     </button>
@@ -212,15 +216,18 @@
     <button type="button" id="history-back" aria-label="Back">
       <svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
     </button>
-    <div class="title"><span class="on-home">History</span><span class="on-trading">Trading history</span></div>
+    <div class="title"><span class="on-home">History</span><span class="on-trading">Trading history</span><span class="on-assets">Assets history</span></div>
   </div>
   <div id="history-list"></div>
 </main>
 
 <script>
   // Every entry is { time, paise }: paise is how much the money went up or down.
-  // A balance entry also keeps { balance }: its paise is worked out from the balance before it.
+  // A balance entry also keeps { balance }: its paise is worked out from the money before it
+  // (the balance before it, plus or minus any move in between).
   // Old entries made with the Add / Deduct boxes have no balance and stay as they are.
+  // Assets page entries are { time, paise, assets: true }: the amount typed, added up on
+  // that page only (− when sold). They have nothing to do with the other pages.
   // Paise (whole numbers) avoid rounding errors like 0.1 + 0.2.
   const KEY = 'money-app';
 
@@ -241,38 +248,27 @@
     }).format(paise / 100);
   }
 
-  // The latest balance by date on one page (0 until one is entered).
-  function latestBalance(entries, onTrading) {
-    let last = null;
-    for (const e of entries) {
-      if (e.balance === undefined || !!e.trading !== onTrading) continue;
-      if (!last || e.time > last.time) last = e;
-    }
-    return last ? last.balance : 0;
-  }
-
-  // The money at the top: what you have. Main page: personal + trading balance.
-  // Trading page: trading balance. The ups and downs go in the month boxes.
+  // The money at the top: what you have. Main page: personal + trading.
+  // Trading page: trading. The ups and downs go in the month boxes.
   function have(entries, onTrading) {
-    return onTrading ? latestBalance(entries, true)
-                     : latestBalance(entries, false) + latestBalance(entries, true);
+    return onTrading ? relink(entries, true) : relink(entries, false) + relink(entries, true);
   }
 
-  // History and Undo: main page uses all entries; trading page only trading entries and moves.
+  // History and Undo: Assets page only its own entries; Trading page trading entries and
+  // moves; main page everything except assets.
   function visible() {
-    return trading ? data.entries.filter(e => e.trading || e.moved !== undefined) : data.entries;
+    if (assets) return data.entries.filter(e => e.assets);
+    if (trading) return data.entries.filter(e => e.trading || e.moved !== undefined);
+    return data.entries.filter(e => !e.assets);
   }
 
   // Month boxes: only the balance changes of this page (main: personal, Trading: trading).
-  // A move is taken out again: money moved into this page is not profit, money moved out
-  // is not spending. Old Add / Deduct entries are left out; they stay in History.
+  // A move is not in them: it is neither spending nor profit. Old Add / Deduct entries
+  // are left out too; they stay in History.
+  // Assets page: what was bought (+) or sold (−) in each month.
   function monthEntries() {
-    const list = [];
-    for (const e of data.entries) {
-      if (e.balance !== undefined && !!e.trading === trading) list.push(e);
-      if (e.moved !== undefined) list.push({ time: e.time, paise: !!e.trading === trading ? -e.moved : e.moved });
-    }
-    return list;
+    if (assets) return visible();
+    return data.entries.filter(e => e.balance !== undefined && !!e.trading === trading);
   }
 
   // Short money, always 2 digits after the point: 950.00, 1.25 k, 12.50 k, 1.34 L, 1.20 Cr.
@@ -326,7 +322,7 @@
 
   function show() {
     const list = visible();
-    const total = have(data.entries, trading);
+    const total = assets ? list.reduce((sum, e) => sum + e.paise, 0) : have(data.entries, trading);
     const el = document.getElementById('total');
     el.textContent = rupees(total);
     el.classList.toggle('negative', total < 0);
@@ -334,8 +330,12 @@
     document.getElementById('total-short').textContent =
       Math.abs(total) >= 100000 ? (total < 0 ? '−' : '') + short(total) : '';
     document.getElementById('undo').disabled = list.length === 0;
-    document.getElementById('balance-input').placeholder = trading ? 'Trading balance' : 'Personal balance';
+    const input = document.getElementById('balance-input');
+    // The decimal keypad has no minus key; the Assets page needs one for selling.
+    if (assets) input.removeAttribute('inputmode'); else input.setAttribute('inputmode', 'decimal');
     document.body.classList.toggle('trading', trading);
+    document.body.classList.toggle('assets', assets);
+    document.body.classList.toggle('away', trading || assets);
     showDate();
     showMonths(monthEntries());
   }
@@ -364,32 +364,49 @@
                     now.getSeconds(), now.getMilliseconds()).toISOString();
   }
 
-  // The + button takes this page's balance (main page: personal account, Trading page:
-  // trading account) on the shown day. The change from the balance before it is added
-  // or deducted; the first balance on a page is only the starting point (change 0).
-  function enter(ev) {
-    ev.preventDefault();
+  // The box is entered when you tap anywhere else (or the keyboard's Go / Enter key).
+  // It takes this page's balance (main page: personal account, Trading page: trading
+  // account) on the shown day. The change from the balance before it is added or deducted;
+  // the first balance on a page is only the starting point (change 0).
+  // On the Assets page it takes an amount instead: added to the assets total, − when sold.
+  function enter() {
     const input = document.getElementById('balance-input');
     const value = Number(input.value);
-    if (input.value !== '' && value >= 0) {
-      const entry = { time: entryTime(), paise: 0, balance: Math.round(value * 100) };
+    if (input.value !== '' && (assets ? value !== 0 : value >= 0)) {
+      const entry = assets ? { time: entryTime(), paise: Math.round(value * 100), assets: true }
+                           : { time: entryTime(), paise: 0, balance: Math.round(value * 100) };
       if (trading) entry.trading = true;
       data.entries.push(entry);
-      relink(trading);
+      relinkAll();
       chosen = ''; save(); show();
     }
     input.value = '';
-    document.activeElement.blur();
+    input.blur();
   }
 
-  // Balance entries of one page, in date order: each change is its balance minus the one
-  // before. Run after every new balance or undo, so a past date fits in between correctly.
-  function relink(onTrading) {
-    let last = null;
-    data.entries
-      .filter(e => e.balance !== undefined && !!e.trading === onTrading)
+  // One page's money in date order: a balance sets it, a move adds to it or takes from it.
+  // Each balance's change (paise) is worked out against the money just before it; the first
+  // balance with nothing before it is the starting point (change 0). Returns what the page has.
+  // Run after every new balance, move or undo, so a past date fits in between correctly.
+  function relink(entries, onTrading) {
+    let money = null;
+    entries
+      .filter(e => e.moved !== undefined || (e.balance !== undefined && !!e.trading === onTrading))
       .sort((a, b) => a.time.localeCompare(b.time))
-      .forEach(e => { e.paise = last === null ? 0 : e.balance - last; last = e.balance; });
+      .forEach(e => {
+        if (e.moved !== undefined) {
+          money = (money || 0) + (!!e.trading === onTrading ? e.moved : -e.moved);
+        } else {
+          e.paise = money === null ? 0 : e.balance - money;
+          money = e.balance;
+        }
+      });
+    return money || 0;
+  }
+
+  function relinkAll() {
+    relink(data.entries, false);
+    relink(data.entries, true);
   }
 
   // Exact money for history and undo: ₹5,000, ₹26.54. exact() adds the sign: +₹5,000, −₹26.54.
@@ -405,8 +422,8 @@
   }
 
   // Move: money moved between the personal and trading accounts, on the shown day.
-  // On the Trading page it went into trading; on the main page back to personal.
-  // The top doesn't change (the balances already show it); the month boxes take it out.
+  // On the Trading page it goes into trading; on the main page back to personal.
+  // It is taken from one page's money and added to the other's; the month boxes don't change.
   // Stored as { time, paise: 0, moved[, trading] }: trading means it went into trading.
   function move() {
     const answer = prompt(trading ? 'Moved from personal to trading. How much?'
@@ -416,6 +433,7 @@
     const entry = { time: entryTime(), paise: 0, moved: Math.round(value * 100) };
     if (trading) entry.trading = true;
     data.entries.push(entry);
+    relinkAll();
     chosen = ''; save(); show();
   }
 
@@ -468,7 +486,7 @@
                     .join('\n');
     if (!confirm(msg)) return;
     data.entries = data.entries.filter(e => e.time !== time);
-    relink(false); relink(true);   // the balance after the removed one now follows the one before
+    relinkAll();   // the balance after the removed one now follows the money before it
     save();
     show();
   }
@@ -502,9 +520,16 @@
   }
 
   const data = load();
-  let trading = false;   // which page is open: false = main, true = trading
-  document.getElementById('entry-form').addEventListener('submit', enter);
-  document.getElementById('mode').addEventListener('click', () => { trading = !trading; show(); });
+  let trading = false;   // the Trading page is open
+  let assets = false;    // the Assets page is open (neither: the main page)
+  document.getElementById('balance-input').addEventListener('change', enter);   // tapped elsewhere
+  document.getElementById('entry-form').addEventListener('submit', ev => { ev.preventDefault(); enter(); });
+  // Trading on the main page; Back on the Trading and Assets pages.
+  document.getElementById('mode').addEventListener('click', () => {
+    if (trading || assets) trading = assets = false; else trading = true;
+    show();
+  });
+  document.getElementById('assets-open').addEventListener('click', () => { assets = true; show(); });
   document.getElementById('move').addEventListener('click', move);
 
   // Tapping the date opens the phone's calendar at the shown day.
